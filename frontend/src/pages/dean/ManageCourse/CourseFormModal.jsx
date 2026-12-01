@@ -68,9 +68,6 @@ export function CourseFormModal({
       size="medium"
     >
       <form onSubmit={handleSubmit} className={styles.form} noValidate>
-        <div className={styles.demoBanner}>
-          <strong>Demo Data:</strong> Changes made here update the mock store in session memory.
-        </div>
 
         <FormField
           label="Program / Course Code"

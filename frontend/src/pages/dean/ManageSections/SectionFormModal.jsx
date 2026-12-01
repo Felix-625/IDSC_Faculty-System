@@ -79,9 +79,7 @@ export function SectionFormModal({
       size="medium"
     >
       <form onSubmit={handleSubmit} className={styles.form} noValidate>
-        <div className={styles.demoBanner}>
-          <strong>Demo Data:</strong> Sections are stored in local mock state.
-        </div>
+        
 
         <FormField
           label="Section Name"

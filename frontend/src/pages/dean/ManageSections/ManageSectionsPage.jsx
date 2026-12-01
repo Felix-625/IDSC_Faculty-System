@@ -240,9 +240,6 @@ export function ManageSectionsPage() {
         icon={Layers}
         actions={
           <div className={styles.headerActions}>
-            <span className={styles.demoDataBadge} title="Using mock data layer">
-              Demo data
-            </span>
             <Button variant="primary" icon={Plus} onClick={handleOpenAdd}>
               Add Section
             </Button>
