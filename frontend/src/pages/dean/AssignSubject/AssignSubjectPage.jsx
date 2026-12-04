@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '../../../auth/useAuth';
 import {
   getFacultyById,
   getFacultySubjects,
@@ -9,7 +10,7 @@ import {
 } from '../../../api/faculty';
 import { getCourses } from '../../../api/courses';
 import { getSchedules, createSchedule } from '../../../api/schedules';
-import { mockSections } from '../../../api/mock/sections';
+import { mockSections, DEPARTMENT_PROGRAMS } from '../../../api/mock/sections';
 import { CURRENT_TERM } from '../../../config/academicTerm';
 import { useToast } from '../../../components/common/useToast';
 import { Button } from '../../../components/common/Button';
@@ -44,6 +45,7 @@ export function AssignSubjectPage() {
   const { facultyId } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { user, isAvp } = useAuth();
   const { success: toastSuccess, error: toastError } = useToast();
 
   const [currentStep, setCurrentStep] = useState(1); // 1 | 2 | 3
@@ -54,6 +56,8 @@ export function AssignSubjectPage() {
     queryFn: () => getFacultyById(facultyId),
     enabled: Boolean(facultyId),
   });
+
+  const targetDepartment = isAvp ? faculty?.department : user?.department;
 
   // 2. Fetch Faculty's existing assignments
   const {
@@ -77,24 +81,35 @@ export function AssignSubjectPage() {
     queryFn: () => getSchedules(),
   });
 
-  // 5. Fetch section suggestions
+  // 5. Fetch section suggestions scoped to the target department
   const { data: mockSectionList = [] } = useQuery({
-    queryKey: ['sections'],
-    queryFn: () => mockSections.list(),
+    queryKey: ['mockSections', targetDepartment, isAvp],
+    queryFn: () => mockSections.list(targetDepartment),
+    enabled: isAvp ? Boolean(faculty?.department) : Boolean(user?.department),
   });
 
-  // Derived suggestions
+  // Derived suggestions (scoped strictly to target department)
   const sectionSuggestions = useMemo(() => {
     const fromMocks = mockSectionList.map((s) => s.sectionName);
-    const fromSchedules = allSchedules.map((s) => s.section);
-    return Array.from(new Set([...fromMocks, ...fromSchedules, 'BSIT-3A', 'BSIT-3B', 'BSCS-3A'])).filter(
-      Boolean
-    );
-  }, [mockSectionList, allSchedules]);
+    const allowedPrograms =
+      targetDepartment && targetDepartment !== 'ALL' && targetDepartment !== 'Academic Affairs'
+        ? DEPARTMENT_PROGRAMS[targetDepartment] || []
+        : null;
+    const fromSchedules = allSchedules
+      .filter((s) => {
+        if (!allowedPrograms) return true;
+        return (
+          mockSectionList.some((m) => m.sectionName === s.section) ||
+          allowedPrograms.some((prog) => s.section?.toUpperCase().startsWith(prog))
+        );
+      })
+      .map((s) => s.section);
+    return Array.from(new Set([...fromMocks, ...fromSchedules])).filter(Boolean);
+  }, [mockSectionList, allSchedules, targetDepartment]);
 
   const roomSuggestions = useMemo(() => {
     const rooms = allSchedules.map((s) => s.room).filter(Boolean);
-    return Array.from(new Set([...rooms, 'ICT-204', 'ICT-205', 'LAB-101', 'LAB-102', 'RM-301']));
+    return Array.from(new Set([...rooms, 'RM-101', 'RM-201', 'RM-301', 'LAB-101', 'ICT-204']));
   }, [allSchedules]);
 
   // Step 1: Selected Subjects state
@@ -150,15 +165,15 @@ export function AssignSubjectPage() {
         setScheduleConfigs(nextConfigs);
         return prev.filter((code) => code !== course.courseCode);
       } else {
-        // Add default config
+        // Add default config without pre-filling section or room
         setScheduleConfigs((c) => ({
           ...c,
           [course.courseCode]: {
-            section: sectionSuggestions[0] || 'BSIT-3A',
+            section: '',
             day: 'Monday',
             startTime: '07:00',
             endTime: '10:00',
-            room: roomSuggestions[0] || 'ICT-204',
+            room: '',
           },
         }));
         return [...prev, course.courseCode];
@@ -172,15 +187,44 @@ export function AssignSubjectPage() {
       ...prev,
       [courseCode]: {
         ...(prev[courseCode] || {
-          section: 'BSIT-3A',
+          section: '',
           day: 'Monday',
           startTime: '07:00',
           endTime: '10:00',
-          room: 'ICT-204',
+          room: '',
         }),
         [field]: value,
       },
     }));
+  };
+
+  const handleProceedToReview = () => {
+    const missingSection = selectedCourses.find(
+      (code) => !scheduleConfigs[code]?.section?.trim()
+    );
+    if (missingSection) {
+      setDetailsTab('EDIT');
+      toastError(
+        'Section required',
+        `Please enter or select a section for ${missingSection} before reviewing.`
+      );
+      return;
+    }
+
+    const invalidTime = selectedCourses.find((code) => {
+      const cfg = scheduleConfigs[code];
+      return !cfg?.startTime || !cfg?.endTime || cfg.startTime >= cfg.endTime;
+    });
+    if (invalidTime) {
+      setDetailsTab('EDIT');
+      toastError(
+        'Invalid schedule time',
+        `End time must be later than start time for ${invalidTime}.`
+      );
+      return;
+    }
+
+    setCurrentStep(3);
   };
 
   // Remove existing assignment in View mode
@@ -504,11 +548,11 @@ export function AssignSubjectPage() {
               {selectedCourses.map((courseCode) => {
                 const course = allCourses.find((c) => c.courseCode === courseCode);
                 const config = scheduleConfigs[courseCode] || {
-                  section: 'BSIT-3A',
+                  section: '',
                   day: 'Monday',
                   startTime: '07:00',
                   endTime: '10:00',
-                  room: 'ICT-204',
+                  room: '',
                 };
 
                 return (
@@ -526,7 +570,7 @@ export function AssignSubjectPage() {
                     <div className={styles.fieldsGrid}>
                       {/* Section */}
                       <div className={styles.fieldItem}>
-                        <label className={styles.fieldLabel}>Section</label>
+                        <label className={styles.fieldLabel}>Section *</label>
                         <input
                           type="text"
                           list="sections-list"
@@ -534,7 +578,12 @@ export function AssignSubjectPage() {
                           onChange={(e) =>
                             handleUpdateConfig(courseCode, 'section', e.target.value)
                           }
-                          placeholder="e.g. BSIT-3A"
+                          placeholder={
+                            sectionSuggestions[0]
+                              ? `e.g. ${sectionSuggestions[0]}`
+                              : 'Enter section'
+                          }
+                          required
                           className={styles.input}
                         />
                         <datalist id="sections-list">
@@ -596,7 +645,7 @@ export function AssignSubjectPage() {
                           onChange={(e) =>
                             handleUpdateConfig(courseCode, 'room', e.target.value)
                           }
-                          placeholder="e.g. ICT-204"
+                          placeholder="e.g. RM-301"
                           className={styles.input}
                         />
                         <datalist id="rooms-list">
@@ -654,7 +703,7 @@ export function AssignSubjectPage() {
               variant="primary"
               size="lg"
               iconRight={ArrowRight}
-              onClick={() => setCurrentStep(3)}
+              onClick={handleProceedToReview}
             >
               Review assignment →
             </Button>

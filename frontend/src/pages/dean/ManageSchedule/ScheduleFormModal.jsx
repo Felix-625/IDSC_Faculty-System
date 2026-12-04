@@ -45,13 +45,13 @@ export function ScheduleFormModal({
   );
 
   const [section, setSection] = useState(
-    () => initialData?.section || (assignedSubjects[0]?.section || 'BSIT-3A')
+    () => initialData?.section || (assignedSubjects[0]?.section || '')
   );
 
   const [day, setDay] = useState(() => initialData?.day || 'Monday');
   const [startTime, setStartTime] = useState(() => initialData?.startTime || '07:00');
   const [endTime, setEndTime] = useState(() => initialData?.endTime || '10:00');
-  const [room, setRoom] = useState(() => initialData?.room || 'ICT-204');
+  const [room, setRoom] = useState(() => initialData?.room || '');
 
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
@@ -219,7 +219,7 @@ export function ScheduleFormModal({
             value={section}
             onChange={(e) => setSection(e.target.value)}
             disabled={isLoading}
-            placeholder="e.g. BSIT-3A"
+            placeholder="Enter section"
           />
         </FormField>
 
@@ -241,7 +241,7 @@ export function ScheduleFormModal({
               list="schedule-rooms-list"
               value={room}
               onChange={(e) => setRoom(e.target.value)}
-              placeholder="e.g. ICT-204"
+              placeholder="e.g. RM-301"
               disabled={isLoading}
             />
             <datalist id="schedule-rooms-list">
